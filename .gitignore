@@ -1,0 +1,6 @@
+*.keystore
+*.jks
+local.properties
+google-services.json
+*.apk
+upstream/
