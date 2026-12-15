@@ -1,0 +1,19 @@
+Telegram Pro 0012: remove sponsored messages (ads)
+Purpose: never request sponsored messages; getSponsoredMessages returns null
+so ChatActivity has nothing to insert.
+Files: MessagesController.java
+Default: on.
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+@@ -19918,6 +19918,9 @@
+     }
+ 
+     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
++        if (true) {
++            return null; // Telegram Pro: no sponsored messages
++        }
+         SponsoredMessagesInfo info = sponsoredMessages.get(dialogId);
+         if (info != null && (info.loading || Math.abs(SystemClock.elapsedRealtime() - info.loadTime) <= 5 * 60 * 1000)) {
+             return info;

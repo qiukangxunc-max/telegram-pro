@@ -1,0 +1,55 @@
+Telegram Pro 0010: save protected content (peer-level noforwards off by default)
+Purpose: enable Nekogram's existing shouldNOTTrustMe bypass by default and
+extend it to user-level noforwards; PhotoViewer TTL media keeps save/share menu.
+Files: NekoConfig.java, MessagesController.java, PhotoViewer.java
+Default: on. Per-message noforwards flag sites in ChatActivity/PhotoViewer
+still apply where messageOwner.noforwards is checked directly (follow-up).
+
+diff --git a/TMessagesProj/src/main/java/tw/nekomimi/nekogram/NekoConfig.java b/TMessagesProj/src/main/java/tw/nekomimi/nekogram/NekoConfig.java
+--- a/TMessagesProj/src/main/java/tw/nekomimi/nekogram/NekoConfig.java
++++ b/TMessagesProj/src/main/java/tw/nekomimi/nekogram/NekoConfig.java
+@@ -119,7 +119,7 @@
+     public static boolean preferOriginalQuality = false;
+     public static boolean quickForward = false;
+     public static boolean reducedColors = false;
+-    public static boolean shouldNOTTrustMe = false;
++    public static boolean shouldNOTTrustMe = true; // Telegram Pro: default on
+     public static boolean showAddToSavedMessages = true;
+     public static boolean showCopyPhoto = false;
+     public static boolean showDeleteDownloadedFile = false;
+@@ -226,7 +226,7 @@
+             preferOriginalQuality = preferences.getBoolean("preferOriginalQuality", false);
+             quickForward = preferences.getBoolean("quickForward", false);
+             reducedColors = preferences.getBoolean("reducedColors", false);
+-            shouldNOTTrustMe = preferences.getBoolean("shouldNOTTrustMe", false);
++            shouldNOTTrustMe = preferences.getBoolean("shouldNOTTrustMe", true);
+             showAddToSavedMessages = preferences.getBoolean("showAddToSavedMessages", true);
+             showCopyPhoto = preferences.getBoolean("showCopyPhoto", false);
+             showDeleteDownloadedFile = preferences.getBoolean("showDeleteDownloadedFile", false);
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+@@ -4664,6 +4664,9 @@
+     }
+ 
+     public boolean isUserNoForwards(TLRPC.UserFull userFull) {
++        if (NekoConfig.shouldNOTTrustMe) {
++            return false;
++        }
+         if (userFull == null) {
+             return false;
+         }
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+@@ -15032,7 +15032,7 @@
+             if (DialogObject.isEncryptedDialog(currentDialogId) && !isEmbedVideo || noforwards) {
+                 setItemVisible(sendItem, false, false);
+             }
+-            if (isEmbedVideo || newMessageObject.messageOwner.ttl != 0 && newMessageObject.messageOwner.ttl < 60 * 60 || noforwards) {
++            if (isEmbedVideo || noforwards) { // Telegram Pro: TTL (flash) media can be saved/shared
+                 allowShare = false;
+                 galleryButton.setVisibility(View.GONE);
+                 galleryGap.setVisibility(View.GONE);
