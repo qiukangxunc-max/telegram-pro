@@ -1,0 +1,26 @@
+Telegram Pro 0011: allow screenshots everywhere
+Purpose: never set FLAG_SECURE (secret chats / protected media viewer).
+Files: TMessagesProj/src/main/java/org/telegram/messenger/FlagSecureReason.java
+Default: on. Single choke point: updateWindowSecure() is the only place
+that adds FLAG_SECURE, so forcing clear there covers all callers.
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/FlagSecureReason.java b/TMessagesProj/src/main/java/org/telegram/messenger/FlagSecureReason.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/FlagSecureReason.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/FlagSecureReason.java
+@@ -44,12 +44,7 @@ public class FlagSecureReason {
+         if (window == null) {
+             return;
+         }
+ 
+-        if (isSecuredNow(window)) {
+-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+-            AndroidUtilities.logFlagSecure();
+-        } else {
+-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+-            AndroidUtilities.logFlagSecure();
+-        }
++        // Telegram Pro: screenshots always allowed, never set FLAG_SECURE.
++        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+     }
+ 
+     public static boolean isSecuredNow(Window window) {
