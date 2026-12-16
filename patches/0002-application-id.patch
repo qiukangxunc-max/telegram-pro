@@ -1,0 +1,19 @@
+Telegram Pro 0002: applicationId app.qiu.pro
+Purpose: own package id so Pro coexists with official Telegram/Nekogram/ProMax;
+matches Firebase app registration (google-services.json package app.qiu.pro).
+Files: gradle.properties (APP_PACKAGE, consumed by
+TMessagesProj_App/build.gradle defaultConfig.applicationId = APP_PACKAGE;
+manifest authorities/taskAffinity use ${applicationId} placeholders).
+Default: always on (build config).
+
+diff --git a/gradle.properties b/gradle.properties
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -20,6 +20,6 @@ android.enableAppCompileTimeRClass=true
+ 
+ APP_VERSION_CODE=7421
+ APP_VERSION_NAME=13.4.6
+-APP_PACKAGE=tw.nekomimi.nekogram
++APP_PACKAGE=app.qiu.pro
+ TG_APP_VERSION_CODE=7421
+ TG_APP_VERSION_NAME=13.4.6
