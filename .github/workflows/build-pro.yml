@@ -94,10 +94,10 @@ jobs:
           for v in LOCAL_PROPERTIES RELEASE_KEYSTORE_B64 GOOGLE_SERVICES_JSON_B64; do
             if [ -z "${!v}" ]; then echo "::error::missing secret $v"; exit 1; fi
           done
-          echo "$LOCAL_PROPERTIES" | base64 -d > local.properties
+          echo "$LOCAL_PROPERTIES" | base64 -di > local.properties
           echo "sdk.dir=$ANDROID_HOME" >> local.properties
-          echo "$RELEASE_KEYSTORE_B64" | base64 -d > release.keystore
-          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > TMessagesProj_App/google-services.json
+          echo "$RELEASE_KEYSTORE_B64" | base64 -di > release.keystore
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -di > TMessagesProj_App/google-services.json
           echo "release config injected from secrets"
 
       - name: Gradle cache
