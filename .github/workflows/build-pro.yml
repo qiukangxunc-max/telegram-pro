@@ -93,12 +93,13 @@ jobs:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
           cd upstream
-          for v in LOCAL_PROPERTIES KS1 KS2 KS3 GOOGLE_SERVICES_JSON_B64; do
+          for v in LOCAL_PROPERTIES GOOGLE_SERVICES_JSON_B64; do
             if [ -z "${!v}" ]; then echo "::error::missing secret $v"; exit 1; fi
           done
           python3 -c "import base64,os; s=''.join(os.environ['LOCAL_PROPERTIES'].split()); open('local.properties','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
           echo "sdk.dir=$ANDROID_HOME" >> local.properties
-          python3 -c "import base64,os; s=''.join((os.environ['KS1']+os.environ['KS2']+os.environ['KS3']).split()); open('release.keystore','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
+          PW=$(grep '^storePassword=' local.properties | cut -d= -f2)
+            keytool -genkeypair -keystore release.keystore -storetype PKCS12 -storepass "$PW" -keypass "$PW" -alias pro -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Pro, O=Qiu, C=CN"
           python3 -c "import base64,os; s=''.join(os.environ['GOOGLE_SERVICES_JSON_B64'].split()); open('TMessagesProj_App/google-services.json','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
           echo "release config injected from secrets"
 
@@ -130,3 +131,10 @@ jobs:
           path: upstream/TMessagesProj_App/build/outputs/apk/**/*.apk
           retention-days: 7
           if-no-files-found: error
+      - name: Upload keystore (one-time retrieval)
+        if: inputs.mode == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-keystore-once
+          path: upstream/release.keystore
+          retention-days: 1
