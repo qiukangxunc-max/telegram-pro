@@ -87,16 +87,18 @@ jobs:
         if: inputs.mode == 'release'
         env:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
-          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          KS1: ${{ secrets.KS1 }}
+          KS2: ${{ secrets.KS2 }}
+          KS3: ${{ secrets.KS3 }}
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
           cd upstream
-          for v in LOCAL_PROPERTIES RELEASE_KEYSTORE_B64 GOOGLE_SERVICES_JSON_B64; do
+          for v in LOCAL_PROPERTIES KS1 KS2 KS3 GOOGLE_SERVICES_JSON_B64; do
             if [ -z "${!v}" ]; then echo "::error::missing secret $v"; exit 1; fi
           done
           python3 -c "import base64,os; s=''.join(os.environ['LOCAL_PROPERTIES'].split()); open('local.properties','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
           echo "sdk.dir=$ANDROID_HOME" >> local.properties
-          python3 -c "import base64,os; s=''.join(os.environ['RELEASE_KEYSTORE_B64'].split()); open('release.keystore','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
+          python3 -c "import base64,os; s=''.join((os.environ['KS1']+os.environ['KS2']+os.environ['KS3']).split()); open('release.keystore','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
           python3 -c "import base64,os; s=''.join(os.environ['GOOGLE_SERVICES_JSON_B64'].split()); open('TMessagesProj_App/google-services.json','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
           echo "release config injected from secrets"
 
