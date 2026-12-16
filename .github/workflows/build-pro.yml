@@ -1,0 +1,129 @@
+name: Build Pro (arm64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "placeholder = compile check with dummy config + debug signing; release = secrets required"
+        type: choice
+        options: [placeholder, release]
+        default: placeholder
+
+env:
+  UPSTREAM_REPO: https://github.com/Nekogram/Nekogram.git
+  # Nekogram main @ 2026-12-15, APP_VERSION_NAME 13.4.6
+  UPSTREAM_SHA: 059479b0b19ef918c000246a928ffd04ee9a2188
+  NDK_VERSION: 27.3.13750724
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout pro repo (patches + docs)
+        uses: actions/checkout@v4
+        with:
+          path: pro
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules \
+            /usr/share/swift /usr/local/share/powershell || true
+          df -h /
+
+      - name: Clone Nekogram at pinned commit (shallow + submodules)
+        run: |
+          git init upstream
+          cd upstream
+          git remote add origin "$UPSTREAM_REPO"
+          git fetch --depth 1 origin "$UPSTREAM_SHA"
+          git checkout FETCH_HEAD
+          git submodule update --init --recursive --depth 1
+          git rev-parse HEAD
+          du -sh .
+          df -h /
+
+      - name: Apply patches
+        run: |
+          cd upstream
+          shopt -s nullglob
+          for p in ../pro/patches/*.patch; do
+            echo "== applying $p"
+            git apply --whitespace=nowarn "$p"
+          done
+          git status --porcelain | head -50
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" \
+            "ndk;$NDK_VERSION" "cmake;3.22.1"
+          df -h /
+
+      - name: Inject config (placeholder mode)
+        if: inputs.mode == 'placeholder'
+        run: |
+          cd upstream
+          cat > local.properties <<'EOF'
+          sdk.dir=/usr/local/lib/android/sdk
+          apiId=12345
+          apiHash=0123456789abcdef0123456789abcdef
+          sentryDsn=
+          helperBotId=0
+          helperBotUsername=
+          mapsApiKey=dummy
+          EOF
+          cp ../pro/scripts/google-services.placeholder.json TMessagesProj/google-services.json
+          echo "placeholder config injected (no real credentials)"
+
+      - name: Inject config (release mode, from secrets)
+        if: inputs.mode == 'release'
+        env:
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          cd upstream
+          for v in LOCAL_PROPERTIES RELEASE_KEYSTORE_B64 GOOGLE_SERVICES_JSON_B64; do
+            if [ -z "${!v}" ]; then echo "::error::missing secret $v"; exit 1; fi
+          done
+          echo "$LOCAL_PROPERTIES" | base64 -d > local.properties
+          echo "sdk.dir=$ANDROID_HOME" >> local.properties
+          echo "$RELEASE_KEYSTORE_B64" | base64 -d > release.keystore
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > TMessagesProj/google-services.json
+          echo "release config injected from secrets"
+
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ env.UPSTREAM_SHA }}-${{ hashFiles('pro/patches/*.patch') }}
+          restore-keys: gradle-
+
+      - name: Build arm64-v8a release APK
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_App:assembleRelease \
+            --no-daemon -x lint -x test \
+            -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
+          df -h /
+          find TMessagesProj_App/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-pro-arm64-${{ inputs.mode }}
+          path: upstream/TMessagesProj_App/build/outputs/apk/**/*.apk
+          retention-days: 7
+          if-no-files-found: error
