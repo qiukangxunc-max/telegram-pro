@@ -120,6 +120,7 @@ jobs:
             --no-daemon -x lint -x test \
             -x uploadSentryProguardMappingsRelease \
             -x sentryBundleSourcesRelease \
+            -x uploadSentryNativeSymbolsForRelease \
             -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
           df -h /
           find TMessagesProj_App/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
