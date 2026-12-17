@@ -1,0 +1,25 @@
+Telegram Pro 0003: disable upstream native signature check (colorado)
+Purpose: Nekogram's JNI_OnLoad calls check_signature() first; it scans
+/proc/self/fd for an APK path containing PACKAGE_NAME
+(tw.nekomimi.nekogram) and requires the signing certificate to match
+hardcoded CERT_SIZE/CERT_HASH of the upstream key. Any own-package /
+own-key build fails the check and kill_self() sends SIGKILL ~60ms after
+start (splash screen loop, no FATAL) - root cause of the 2026-12-16/17
+startup crash loop in placeholder, release and control builds alike.
+Own fork signed with own key: check disabled, function returns true.
+Files: TMessagesProj/jni/colorado/colorado.cpp
+Default: always on (build config).
+
+diff --git a/TMessagesProj/jni/colorado/colorado.cpp b/TMessagesProj/jni/colorado/colorado.cpp
+--- a/TMessagesProj/jni/colorado/colorado.cpp
++++ b/TMessagesProj/jni/colorado/colorado.cpp
+@@ -13,6 +13,9 @@ void kill_self() {
+ }
+
+ bool check_signature() {
++    // Telegram Pro: own package (app.qiu.pro) signed with own key;
++    // upstream cert/package check would SIGKILL the process on load.
++    return true;
+     std::hash<std::string> hasher;
+     DIR *dir = opendir("/proc/self/fd"_iobfs.c_str());
+     int dir_fd = dirfd(dir);
