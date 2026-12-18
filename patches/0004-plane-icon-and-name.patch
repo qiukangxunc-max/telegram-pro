@@ -10,6 +10,7 @@ on modern Android).
 Default: always on (branding).
 
 diff --git a/TMessagesProj/src/main/AndroidManifest.xml b/TMessagesProj/src/main/AndroidManifest.xml
+index 0da0dbc..cf1406c 100644
 --- a/TMessagesProj/src/main/AndroidManifest.xml
 +++ b/TMessagesProj/src/main/AndroidManifest.xml
 @@ -113,7 +113,7 @@
@@ -23,6 +24,7 @@ diff --git a/TMessagesProj/src/main/AndroidManifest.xml b/TMessagesProj/src/main
          android:supportsRtl="false"
 diff --git a/TMessagesProj/src/main/res/drawable/ic_launcher_bg.xml b/TMessagesProj/src/main/res/drawable/ic_launcher_bg.xml
 new file mode 100644
+index 0000000..3445e82
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/drawable/ic_launcher_bg.xml
 @@ -0,0 +1,10 @@
@@ -38,9 +40,10 @@ new file mode 100644
 +</shape>
 diff --git a/TMessagesProj/src/main/res/drawable/ic_launcher_plane.xml b/TMessagesProj/src/main/res/drawable/ic_launcher_plane.xml
 new file mode 100644
+index 0000000..caffc51
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/drawable/ic_launcher_plane.xml
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,16 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<vector xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:width="108dp"
@@ -58,6 +61,7 @@ new file mode 100644
 +        android:fillColor="#D2EBFF" />
 +</vector>
 diff --git a/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+index 0648fb4..9641d71 100644
 --- a/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 +++ b/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 @@ -1,6 +1,6 @@
@@ -70,3 +74,4 @@ diff --git a/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/TMes
 +    <foreground android:drawable="@drawable/ic_launcher_plane" />
 +    <monochrome android:drawable="@drawable/ic_launcher_plane" />
  </adaptive-icon>
+\ No newline at end of file
