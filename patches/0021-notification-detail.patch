@@ -1,0 +1,51 @@
+Telegram Pro 0021: detailed per-chat notifications, no group summary
+Purpose: Qiu wants each chat notification expanded with detail like other
+news apps, not collapsed into "N new messages from M chats".
+Changes in NotificationsController.showExtraNotifications:
+- useSummaryNotification forced false: summary notification is cancelled,
+  each dialog notification stands alone on the main (sounding) channel.
+- Unique group key per dialog+topic so Android does not auto-bundle
+  4+ notifications back into a collapsed group; alert behavior children.
+- Per-dialog notification cap raised 7 -> 20.
+Detail: existing MessagingStyle already carries sender + message history
+(superior to BigTextStyle for chats); collapsed text is the joined preview.
+Files: NotificationsController.java
+Default: on.
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java
+index dbd0873..46192a2 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java
+@@ -4998,7 +4998,7 @@ public class NotificationsController extends BaseController implements Notificat
+ 
+         ArrayList<NotificationHolder> holders = new ArrayList<>();
+ 
+-        boolean useSummaryNotification = Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1 || sortedDialogs.size() > (storyPushMessages.isEmpty() ? 1 : 2);
++        boolean useSummaryNotification = false; // Telegram Pro: no group summary, each chat shows its own detailed notification
+         if (useSummaryNotification && Build.VERSION.SDK_INT >= 26) {
+             checkOtherNotificationsChannel();
+         }
+@@ -5008,7 +5008,7 @@ public class NotificationsController extends BaseController implements Notificat
+         boolean passcode = SharedConfig.passcodeHash.length() > 0;
+         FileLog.d("showExtraNotifications: passcode="+passcode+" waitingForPasscode=" + waitingForPasscode + " selfUserId=" + selfUserId + " useSummaryNotification=" + useSummaryNotification);
+ 
+-        int maxCount = 7;
++        int maxCount = 20; // Telegram Pro: show more chats individually instead of collapsing into a summary
+         LongSparseArray<Person> personCache = new LongSparseArray<>();
+         for (int b = 0, size = sortedDialogs.size(); b < size; b++) {
+             if (holders.size() >= maxCount) {
+@@ -5708,10 +5708,10 @@ public class NotificationsController extends BaseController implements Notificat
+                 FileLog.e(e);
+             }
+ 
+-            if (useSummaryNotification) {
+-                builder.setGroup(notificationGroup);
+-                builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY);
+-            }
++            // Telegram Pro: unique group per dialog so Android does not auto-bundle
++            // notifications into a collapsed summary; MessagingStyle keeps the detail.
++            builder.setGroup(notificationGroup + "_" + dialogId + "_" + topicId);
++            builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
+ 
+             TL_keyboard.KeyboardInlineButton copybutton = null;
+             TL_keyboard.TL_inlineButtonTypeCopy copyButtonType = null;
