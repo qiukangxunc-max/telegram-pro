@@ -99,7 +99,9 @@ jobs:
           python3 -c "import base64,os; s=''.join(os.environ['LOCAL_PROPERTIES'].split()); open('local.properties','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
           echo "sdk.dir=$ANDROID_HOME" >> local.properties
           PW=$(grep '^storePassword=' local.properties | cut -d= -f2)
-            keytool -genkeypair -keystore release.keystore -storetype PKCS12 -storepass "$PW" -keypass "$PW" -alias pro -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Pro, O=Qiu, C=CN"
+          base64 -d ../pro/scripts/release.keystore.enc.b64 > /tmp/release.keystore.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /tmp/release.keystore.enc -out release.keystore -pass pass:"$PW"
+          echo "pinned build14 keystore decrypted (same signing key every build)"
           python3 -c "import base64,os; s=''.join(os.environ['GOOGLE_SERVICES_JSON_B64'].split()); open('TMessagesProj_App/google-services.json','wb').write(base64.b64decode(s+'='*(-len(s)%4)))"
           echo "release config injected from secrets"
 
@@ -120,6 +122,7 @@ jobs:
             --no-daemon -x lint -x test \
             -x uploadSentryProguardMappingsRelease \
             -x sentryBundleSourcesRelease \
+            -x uploadSentryNativeSymbolsForRelease \
             -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
           df -h /
           find TMessagesProj_App/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
@@ -131,10 +134,3 @@ jobs:
           path: upstream/TMessagesProj_App/build/outputs/apk/**/*.apk
           retention-days: 7
           if-no-files-found: error
-      - name: Upload keystore (one-time retrieval)
-        if: inputs.mode == 'release'
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-keystore-once
-          path: upstream/release.keystore
-          retention-days: 1
