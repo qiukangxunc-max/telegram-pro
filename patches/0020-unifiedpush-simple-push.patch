@@ -1,0 +1,244 @@
+diff --git a/TMessagesProj/src/main/AndroidManifest.xml b/TMessagesProj/src/main/AndroidManifest.xml
+index 0da0dbc..ed0b045 100644
+--- a/TMessagesProj/src/main/AndroidManifest.xml
++++ b/TMessagesProj/src/main/AndroidManifest.xml
+@@ -88,6 +88,9 @@
+     <uses-sdk tools:overrideLibrary="com.google.mlkit.vision.segmentation.subject"/>
+ 
+     <queries>
++        <intent>
++            <action android:name="org.unifiedpush.android.distributor.REGISTER" />
++        </intent>
+         <package android:name="com.google.android.apps.maps"/>
+         <intent>
+             <action android:name="android.intent.action.VIEW"/>
+@@ -732,6 +735,15 @@
+             </intent-filter>
+         </receiver>
+ 
++        <receiver android:name=".UnifiedPushReceiver" android:enabled="true" android:exported="true">
++            <intent-filter>
++                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
++                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
++                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
++                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
++            </intent-filter>
++        </receiver>
++
+         <receiver android:name=".AppStartReceiver" android:enabled="true" android:exported="true">
+             <intent-filter>
+                 <action android:name="org.telegram.start" />
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+index cd22626..586a5ff 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+@@ -438,6 +438,11 @@ public class ApplicationLoader extends Application {
+ 
+     private void initPushServices() {
+         AndroidUtilities.runOnUIThread(() -> {
++            if (UnifiedPushReceiver.register(applicationContext)) {
++                // UnifiedPush distributor present: Simple Push (token_type=4)
++                // replaces FCM, which cannot deliver for this build.
++                return;
++            }
+             if (getPushProvider().hasServices()) {
+                 getPushProvider().onRequestPushToken();
+             } else {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
+index 25d9575..edb450c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
+@@ -34,11 +34,13 @@ import java.util.concurrent.CountDownLatch;
+ @Keep
+ public class PushListenerController {
+     public static final int PUSH_TYPE_FIREBASE = 2,
++        PUSH_TYPE_SIMPLE = 4,
+         PUSH_TYPE_HUAWEI = 13;
+ 
+     @Retention(RetentionPolicy.SOURCE)
+     @IntDef({
+             PUSH_TYPE_FIREBASE,
++            PUSH_TYPE_SIMPLE,
+             PUSH_TYPE_HUAWEI
+     })
+     public @interface PushType {}
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/UnifiedPushReceiver.java b/TMessagesProj/src/main/java/org/telegram/messenger/UnifiedPushReceiver.java
+new file mode 100644
+index 0000000..0ab183b
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/UnifiedPushReceiver.java
+@@ -0,0 +1,174 @@
++package org.telegram.messenger;
++
++import android.app.PendingIntent;
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.SharedPreferences;
++import android.content.pm.ResolveInfo;
++import android.os.Build;
++
++import org.telegram.tgnet.ConnectionsManager;
++
++import java.util.List;
++import java.util.UUID;
++
++/**
++ * UnifiedPush connector (raw protocol, no extra dependency).
++ * Registers with an installed distributor (e.g. ntfy) and registers the
++ * resulting endpoint with Telegram as token_type=4 (Simple Push).
++ * Telegram then PUTs a wake-up to the endpoint; on MESSAGE we resume
++ * the MTProto connection so updates are pulled and notified normally.
++ */
++public class UnifiedPushReceiver extends BroadcastReceiver {
++
++    private static final String ACTION_REGISTER = "org.unifiedpush.android.distributor.REGISTER";
++    private static final String ACTION_NEW_ENDPOINT = "org.unifiedpush.android.connector.NEW_ENDPOINT";
++    private static final String ACTION_MESSAGE = "org.unifiedpush.android.connector.MESSAGE";
++    private static final String ACTION_UNREGISTERED = "org.unifiedpush.android.connector.UNREGISTERED";
++    private static final String ACTION_REGISTRATION_FAILED = "org.unifiedpush.android.connector.REGISTRATION_FAILED";
++    private static final String ACTION_MESSAGE_ACK = "org.unifiedpush.android.distributor.MESSAGE_ACK";
++
++    private static final String PREFS = "unifiedpush";
++    private static final String KEY_TOKEN = "token";
++    private static final String KEY_DISTRIBUTOR = "distributor";
++    private static final String KEY_ENDPOINT = "endpoint";
++
++    /** Returns true if a distributor was found and registration requested. */
++    public static boolean register(Context context) {
++        try {
++            Intent probe = new Intent(ACTION_REGISTER);
++            List<ResolveInfo> distributors = context.getPackageManager().queryBroadcastReceivers(probe, 0);
++            if (distributors == null || distributors.isEmpty()) {
++                FileLog.d("UnifiedPush: no distributor installed");
++                return false;
++            }
++            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
++            String saved = prefs.getString(KEY_DISTRIBUTOR, null);
++            String distributor = null;
++            for (ResolveInfo info : distributors) {
++                if (info.activityInfo == null) continue;
++                String pkg = info.activityInfo.packageName;
++                if (pkg.equals(saved)) {
++                    distributor = pkg;
++                    break;
++                }
++                if (distributor == null || pkg.contains("ntfy")) {
++                    distributor = pkg;
++                }
++            }
++            if (distributor == null) {
++                return false;
++            }
++            String token = prefs.getString(KEY_TOKEN, null);
++            if (token == null) {
++                token = UUID.randomUUID().toString();
++                prefs.edit().putString(KEY_TOKEN, token).apply();
++            }
++            prefs.edit().putString(KEY_DISTRIBUTOR, distributor).apply();
++
++            Intent intent = new Intent(ACTION_REGISTER);
++            intent.setPackage(distributor);
++            intent.putExtra("application", context.getPackageName());
++            intent.putExtra("token", token);
++            intent.putExtra("message", "Telegram Pro push");
++            if (Build.VERSION.SDK_INT < 34) {
++                Intent piIntent = new Intent();
++                piIntent.setClassName(context.getPackageName(), UnifiedPushReceiver.class.getName());
++                PendingIntent pi = PendingIntent.getBroadcast(context, 0, piIntent,
++                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
++                intent.putExtra("pi", pi);
++            } else {
++                intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
++                // SDK>=34 distributors identify the caller via identity sharing;
++                // the "application" extra above is kept as fallback.
++                try {
++                    intent.addFlags(0x00800000); // FLAG_SHARE_IDENTITY
++                } catch (Throwable ignored) {
++                }
++            }
++            context.sendBroadcast(intent);
++            FileLog.d("UnifiedPush: registration requested from " + distributor);
++
++            // Re-register known endpoint immediately so Telegram keeps it fresh.
++            String endpoint = prefs.getString(KEY_ENDPOINT, null);
++            if (endpoint != null) {
++                PushListenerController.sendRegistrationToServer(
++                        PushListenerController.PUSH_TYPE_SIMPLE, endpoint);
++            }
++            return true;
++        } catch (Throwable e) {
++            FileLog.e(e);
++            return false;
++        }
++    }
++
++    @Override
++    public void onReceive(Context context, Intent intent) {
++        if (intent == null || intent.getAction() == null) {
++            return;
++        }
++        String action = intent.getAction();
++        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
++        String token = prefs.getString(KEY_TOKEN, null);
++        String intentToken = intent.getStringExtra("token");
++        if (token != null && intentToken != null && !token.equals(intentToken)) {
++            return;
++        }
++        switch (action) {
++            case ACTION_NEW_ENDPOINT: {
++                String endpoint = intent.getStringExtra("endpoint");
++                FileLog.d("UnifiedPush: new endpoint " + endpoint);
++                if (endpoint != null) {
++                    prefs.edit().putString(KEY_ENDPOINT, endpoint).apply();
++                    PushListenerController.sendRegistrationToServer(
++                            PushListenerController.PUSH_TYPE_SIMPLE, endpoint);
++                }
++                ack(context, prefs, intent);
++                break;
++            }
++            case ACTION_MESSAGE: {
++                FileLog.d("UnifiedPush: wake-up received");
++                ack(context, prefs, intent);
++                wakeUp(context);
++                break;
++            }
++            case ACTION_UNREGISTERED:
++            case ACTION_REGISTRATION_FAILED: {
++                FileLog.d("UnifiedPush: " + action);
++                prefs.edit().remove(KEY_ENDPOINT).apply();
++                break;
++            }
++        }
++    }
++
++    private void ack(Context context, SharedPreferences prefs, Intent intent) {
++        String id = intent.getStringExtra("id");
++        String distributor = prefs.getString(KEY_DISTRIBUTOR, null);
++        if (id == null || distributor == null) {
++            return;
++        }
++        Intent ack = new Intent(ACTION_MESSAGE_ACK);
++        ack.setPackage(distributor);
++        ack.putExtra("application", context.getPackageName());
++        ack.putExtra("token", prefs.getString(KEY_TOKEN, null));
++        ack.putExtra("id", id);
++        context.sendBroadcast(ack);
++    }
++
++    private void wakeUp(Context context) {
++        AndroidUtilities.runOnUIThread(() -> {
++            try {
++                ApplicationLoader.postInitApplication();
++                ApplicationLoader.startPushService();
++                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
++                    if (UserConfig.getInstance(a).getClientUserId() != 0) {
++                        ConnectionsManager.getInstance(a).setAppPaused(false, false);
++                    }
++                }
++            } catch (Throwable e) {
++                FileLog.e(e);
++            }
++        });
++    }
++}
